@@ -10,8 +10,8 @@ It is built with React, TypeScript, Vite, Tailwind CSS v4, and a Manifest V3 arc
 - Tracks active meeting state with heartbeat-based reconciliation.
 - Stores completed sessions locally in Chrome extension storage.
 - Shows a live active session card while a meeting is running.
-- Summarizes today with total time, meeting count, and longest session.
-- Displays a polished daily timeline with start time, end time, duration, and meet code/title.
+- Switches between Today and Yesterday to show total time, meeting count, and longest session.
+- Displays the selected day's timeline with start time, end time, duration, and Meet code or title.
 - Keeps the MVP local-first with no backend or external services.
 
 ## Tech Stack
@@ -42,7 +42,7 @@ It is built with React, TypeScript, Vite, Tailwind CSS v4, and a Manifest V3 arc
 3. The background service worker owns active session state.
 4. Active sessions are cached in `chrome.storage.session`.
 5. Completed sessions are persisted in `chrome.storage.local`.
-6. The popup reads both stores, computes today’s summary, and renders the timeline.
+6. The popup reads both stores and renders the summary and timeline for the selected day.
 
 ## Local Development
 
@@ -65,6 +65,14 @@ pnpm dev
 ```
 
 Keep the Vite process running while testing the extension in dev mode. The CRXJS dev bundle loaded from `dist` uses localhost-backed loader files for HMR.
+
+### Preview the popup in a browser tab
+
+```bash
+pnpm dev:popup
+```
+
+Open [the local popup preview](http://localhost:5174/) to see sample meetings for Today and Yesterday.
 
 ### Production build
 

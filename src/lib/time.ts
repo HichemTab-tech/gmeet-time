@@ -44,16 +44,15 @@ export function formatDuration(ms: number, includeSeconds = false) {
     return parts.slice(0, includeSeconds ? 3 : 2).join(' ')
 }
 
-export function getDayWindow(now: number) {
-    const start = new Date(now)
-    start.setHours(0, 0, 0, 0)
-
-    const end = new Date(start)
-    end.setDate(end.getDate() + 1)
+export function getDayWindow(now: number, dayOffset = 0) {
+    const date = new Date(now)
+    const year = date.getFullYear()
+    const month = date.getMonth()
+    const day = date.getDate() + dayOffset
 
     return {
-        start: start.getTime(),
-        end: end.getTime(),
+        start: new Date(year, month, day).getTime(),
+        end: new Date(year, month, day + 1).getTime(),
     }
 }
 

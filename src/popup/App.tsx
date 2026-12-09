@@ -1,7 +1,7 @@
 import {ArrowUpRight, ChevronDown, Clock3, Radio, Timer, X} from 'lucide-react'
 import {useEffect, useMemo, useState} from 'react'
 import {getExtensionSnapshot} from '../lib/storage'
-import {clampDurationToWindow, formatDayLabel, formatDuration, getDayWindow, overlapsWindow,} from '../lib/time'
+import {clampDurationToWindow, formatDayLabel, formatDuration, getDayWindow, overlapsWindow} from '../lib/time'
 import type {ExtensionSnapshot} from '../types/meeting'
 import {ActiveSessionCard} from './components/active-session-card'
 import {getDemoSnapshot} from './demo-data'
@@ -10,6 +10,8 @@ import {TimelineItem} from './components/timeline-item'
 const GITHUB_URL = 'https://github.com/HichemTab-tech/gmeet-time'
 const PRIVACY_POLICY_URL = 'https://github.com/HichemTab-tech/gmeet-time/blob/master/PRIVACY.md'
 const BRAND_NAME = 'HichemTab-tech'
+const DAY_OPTIONS = ['Today', 'Yesterday'] as const
+const IS_POPUP_PREVIEW = import.meta.env.DEV && import.meta.env.MODE === 'popup-preview'
 
 const EMPTY_SNAPSHOT: ExtensionSnapshot = {
     sessions: [],
@@ -18,11 +20,16 @@ const EMPTY_SNAPSHOT: ExtensionSnapshot = {
 
 function App() {
     const [snapshot, setSnapshot] = useState<ExtensionSnapshot>(EMPTY_SNAPSHOT)
-    const [loading, setLoading] = useState(true)
+    const [loading, setLoading] = useState(!IS_POPUP_PREVIEW)
     const [now, setNow] = useState(() => Date.now())
     const [aboutOpen, setAboutOpen] = useState(false)
+    const [selectedDay, setSelectedDay] = useState<(typeof DAY_OPTIONS)[number]>('Today')
 
     useEffect(() => {
+        if (IS_POPUP_PREVIEW) {
+            return
+        }
+
         let mounted = true
 
         async function loadSnapshot() {
@@ -74,10 +81,9 @@ function App() {
         return shouldUseDevelopmentSnapshot ? getDemoSnapshot(now) : snapshot
     }, [now, shouldUseDevelopmentSnapshot, snapshot])
 
-    const showingLoading = loading
-
-    const today = useMemo(() => {
-        const dayWindow = getDayWindow(now)
+    const isToday = selectedDay === 'Today'
+    const day = useMemo(() => {
+        const dayWindow = getDayWindow(now, isToday ? 0 : -1)
         const completed = effectiveSnapshot.sessions.filter((session) =>
             overlapsWindow(session.startedAt, session.endedAt, dayWindow.start, dayWindow.end),
         )
@@ -85,7 +91,8 @@ function App() {
             overlapsWindow(session.startedAt, now, dayWindow.start, dayWindow.end),
         )
 
-        const completedDurations = completed.map((session) =>
+        const sessions = [...completed, ...active.map((session) => ({...session, endedAt: now}))]
+        const durations = sessions.map((session) =>
             clampDurationToWindow(
                 session.startedAt,
                 session.endedAt,
@@ -94,24 +101,23 @@ function App() {
             ),
         )
 
-        const activeDurations = active.map((session) =>
-            clampDurationToWindow(session.startedAt, now, dayWindow.start, dayWindow.end),
-        )
-
-        const allDurations = [...completedDurations, ...activeDurations]
+        const timeline = isToday ? completed : sessions
+            .sort((left, right) => right.startedAt - left.startedAt)
+            .map((session) => ({
+                ...session,
+                startedAt: Math.max(session.startedAt, dayWindow.start),
+                endedAt: Math.min(session.endedAt, dayWindow.end),
+            }))
 
         return {
-            completed,
+            timeline,
             active,
-            totalMeetingMs: [...completedDurations, ...activeDurations].reduce(
-                (sum, value) => sum + value,
-                0,
-            ),
-            meetingCount: completed.length + active.length,
-            longestSessionMs: allDurations.length > 0 ? Math.max(...allDurations) : 0,
-            label: formatDayLabel(now),
+            totalMeetingMs: durations.reduce((sum, value) => sum + value, 0),
+            meetingCount: sessions.length,
+            longestSessionMs: durations.length > 0 ? Math.max(...durations) : 0,
+            label: formatDayLabel(dayWindow.start),
         }
-    }, [effectiveSnapshot.activeSessions, effectiveSnapshot.sessions, now])
+    }, [effectiveSnapshot, isToday, now])
 
     return (
         <main className="min-h-screen bg-[#f3f1ec] px-2.5 py-2.5 text-slate-900">
@@ -122,7 +128,7 @@ function App() {
                             gmeet-time
                         </h1>
                         <p className="mt-0.5 text-[11px] uppercase tracking-[0.18em] text-slate-500">
-                            {today.label}
+                            {day.label}
                         </p>
                     </div>
                     <details className="group relative">
@@ -161,6 +167,28 @@ function App() {
                     </details>
                 </header>
 
+                <div
+                    role="group"
+                    aria-label="Meeting day"
+                    className="mb-3 grid grid-cols-2 gap-1 rounded-[10px] border border-[#ddd7cd] bg-[#ebe7df] p-1"
+                >
+                    {DAY_OPTIONS.map((option) => (
+                        <button
+                            key={option}
+                            type="button"
+                            aria-pressed={selectedDay === option}
+                            className={`cursor-pointer rounded-md px-3 py-1.5 text-[13px] font-medium transition ${
+                                selectedDay === option
+                                    ? 'bg-white text-slate-950 shadow-sm'
+                                    : 'text-slate-600 hover:bg-[#f7f5f0] hover:text-slate-950'
+                            }`}
+                            onClick={() => setSelectedDay(option)}
+                        >
+                            {option}
+                        </button>
+                    ))}
+                </div>
+
                 {aboutOpen ? (
                     <section className="mb-4 rounded-xl border border-[#ddd7cd] bg-[#ebe7df] px-4 py-3.5">
                         <div className="flex items-start justify-between gap-3">
@@ -185,9 +213,9 @@ function App() {
                     </section>
                 ) : null}
 
-                {today.active.length > 0 ? (
+                {isToday && (day.active.length > 0 ? (
                     <section className="mb-5 space-y-3">
-                        {today.active.map((session) => (
+                        {day.active.map((session) => (
                             <ActiveSessionCard key={session.id} session={session} now={now}/>
                         ))}
                     </section>
@@ -200,33 +228,31 @@ function App() {
                             No active meeting detected right now.
                         </div>
                     </section>
-                )}
+                ))}
 
                 <section className="mb-5">
                     <div className="mb-3 flex items-center justify-between gap-3">
-                        <div>
-                            <h2 className="text-[15px] font-medium tracking-[-0.03em] text-slate-950">Timeline</h2>
-                            <p className="mt-0.5 text-[13px] text-slate-600">Today&apos;s meetings</p>
-                        </div>
-                        <div className="font-mono text-xs text-slate-500">{today.completed.length} items</div>
+                        <h2 className="text-[15px] font-medium tracking-[-0.03em] text-slate-950">Timeline</h2>
+                        <div className="font-mono text-xs text-slate-500">{day.timeline.length} items</div>
                     </div>
 
-                    {showingLoading ? (
+                    {loading ? (
                         <div
                             className="rounded-xl border border-dashed border-[#d3cdc3] bg-white/75 px-4 py-8 text-center text-sm text-slate-500">
                             Loading timeline…
                         </div>
-                    ) : today.completed.length > 0 ? (
+                    ) : day.timeline.length > 0 ? (
                         <div className="space-y-3">
-                            {today.completed.map((session) => (
+                            {day.timeline.map((session) => (
                                 <TimelineItem key={session.id} session={session}/>
                             ))}
                         </div>
                     ) : (
                         <div
                             className="rounded-xl border border-dashed border-[#d3cdc3] bg-white/75 px-4 py-8 text-center text-sm text-slate-500">
-                            No completed Meet sessions yet today. Join a meeting and the timeline will populate
-                            automatically.
+                            {isToday
+                                ? 'No completed Meet sessions yet today. Join a meeting and the timeline will populate automatically.'
+                                : 'No Meet sessions yesterday.'}
                         </div>
                     )}
                 </section>
@@ -237,21 +263,21 @@ function App() {
                             <Timer className="h-3.5 w-3.5"/>
                             Total
                         </div>
-                        <div className="font-mono mt-1.5 text-center text-[15px] text-slate-950">{formatDuration(today.totalMeetingMs)}</div>
+                        <div className="font-mono mt-1.5 text-center text-[15px] text-slate-950">{formatDuration(day.totalMeetingMs)}</div>
                     </div>
                     <div className="rounded-[10px] border border-[#d9d3c8] bg-white px-3 py-2.5 shadow-[0_1px_0_rgba(255,255,255,0.7)]">
                         <div className="flex items-center justify-center gap-1.5 text-[10px] uppercase tracking-[0.16em] text-slate-500">
                             <Radio className="h-3.5 w-3.5"/>
                             Count
                         </div>
-                        <div className="font-mono mt-1.5 text-center text-[15px] text-slate-950">{today.meetingCount}</div>
+                        <div className="font-mono mt-1.5 text-center text-[15px] text-slate-950">{day.meetingCount}</div>
                     </div>
                     <div className="rounded-[10px] border border-[#d9d3c8] bg-white px-3 py-2.5 shadow-[0_1px_0_rgba(255,255,255,0.7)]">
                         <div className="flex items-center justify-center gap-1.5 text-[10px] uppercase tracking-[0.16em] text-slate-500">
                             <Clock3 className="h-3.5 w-3.5"/>
                             Longest
                         </div>
-                        <div className="font-mono mt-1.5 text-center text-[15px] text-slate-950">{formatDuration(today.longestSessionMs)}</div>
+                        <div className="font-mono mt-1.5 text-center text-[15px] text-slate-950">{formatDuration(day.longestSessionMs)}</div>
                     </div>
                 </section>
 

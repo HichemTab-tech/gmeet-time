@@ -5,18 +5,23 @@ import react from '@vitejs/plugin-react'
 import manifest from './manifest.config'
 
 // https://vite.dev/config/
-export default defineConfig({
-    plugins: [react(), tailwindcss(), crx({manifest})],
-    server: {
-        host: 'localhost',
-        port: 5173,
-        strictPort: true,
-        cors: {
-            origin: [/^chrome-extension:\/\/[a-z]{32}$/],
-        },
-        hmr: {
+export default defineConfig(({mode}) => {
+    const isPopupPreview = mode === 'popup-preview'
+    const port = isPopupPreview ? 5174 : 5173
+
+    return {
+        plugins: [react(), tailwindcss(), !isPopupPreview && crx({manifest})],
+        server: {
             host: 'localhost',
-            port: 5173,
+            port,
+            strictPort: true,
+            cors: isPopupPreview ? undefined : {
+                origin: [/^chrome-extension:\/\/[a-z]{32}$/],
+            },
+            hmr: {
+                host: 'localhost',
+                port,
+            },
         },
-    },
+    }
 })

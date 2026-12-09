@@ -46,6 +46,10 @@ function createActiveSession(
 }
 
 export function getDemoSnapshot(now: number): ExtensionSnapshot {
+    const yesterday = new Date(now)
+    yesterday.setDate(yesterday.getDate() - 1)
+    const yesterdayAfternoon = yesterday.setHours(16, 0, 0, 0)
+
     return {
         sessions: [
             createCompletedSession(
@@ -95,6 +99,22 @@ export function getDemoSnapshot(now: number): ExtensionSnapshot {
                 now,
                 12,
                 8,
+            ),
+            createCompletedSession(
+                'demo-yesterday-1',
+                'Sprint retrospective',
+                'mno-pqrs-tuv',
+                yesterdayAfternoon,
+                35,
+                25,
+            ),
+            createCompletedSession(
+                'demo-yesterday-2',
+                'Roadmap review',
+                'wxy-abcd-efg',
+                yesterdayAfternoon,
+                120,
+                45,
             ),
         ],
         activeSessions: [
